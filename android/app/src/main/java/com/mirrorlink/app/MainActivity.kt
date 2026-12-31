@@ -54,10 +54,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -138,16 +140,23 @@ class MainActivity : ComponentActivity() {
         trustedViewers = store.getTrustedViewers()
 
         ScreenCaptureService.onForegroundReady = {
-            val data = pendingProjectionData
-            if (data != null) {
-                val dm = resources.displayMetrics
-                val targetW = 720
-                val targetH = ((dm.heightPixels.toFloat() / dm.widthPixels.coerceAtLeast(1)) * targetW)
-                    .toInt()
-                    .coerceIn(720, 1600)
-                webRtc.startScreenCapture(data, targetW, targetH, 30)
-                pendingProjectionData = null
-                registerHostWithServer()
+            runOnUiThread {
+                val data = pendingProjectionData
+                if (data != null) {
+                    val dm = resources.displayMetrics
+                    val targetW = 720
+                    val rawH = ((dm.heightPixels.toFloat() / dm.widthPixels.coerceAtLeast(1)) * targetW)
+                        .toInt()
+                        .coerceIn(720, 1600)
+                    val targetH = (rawH / 2) * 2
+                    runCatching {
+                        webRtc.startScreenCapture(data, targetW, targetH, 30)
+                    }.onFailure { err ->
+                        errorText = "Could not start screen capture: ${err.message ?: "Android rejected MediaProjection"}."
+                    }
+                    pendingProjectionData = null
+                    registerHostWithServer()
+                }
             }
         }
 
@@ -195,7 +204,14 @@ class MainActivity : ComponentActivity() {
             },
             onDisconnected = {
                 wsOnline = false
-                statusText = "Reconnecting signaling..."
+                if (!hostOnline) {
+                    statusText = "Server offline · Tap Server to configure"
+                } else {
+                    statusText = "Reconnecting signaling..."
+                }
+            },
+            onError = { message ->
+                errorText = message
             },
             onMessage = { msg -> handleSignalingMessage(msg) }
         )
@@ -254,7 +270,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun registerHostWithServer() {
-        signaling.connect(serverUrl)
+        val normalized = SignalingClient.normalizeWssUrl(serverUrl)
+        if (normalized == null) {
+            errorText = "Enter a valid Server URL (wss://your-app.run.app/ws) under Server first."
+            return
+        }
+        serverUrl = normalized
+        store.serverWssUrl = normalized
         signaling.createHost(
             deviceKey = hostDeviceKey,
             hostToken = hostToken,
@@ -262,7 +284,12 @@ class MainActivity : ComponentActivity() {
             trustedViewers = store.trustedViewersJson(),
             revokedTokenIds = store.revokedIdsJson()
         )
-        statusText = "Going online..."
+        if (!signaling.isConnected) {
+            signaling.connect(normalized, forceReconnect = true)
+            statusText = "Connecting server to generate code..."
+        } else {
+            statusText = "Generating one-time pairing code..."
+        }
     }
 
     private fun stopAllSessions() {
@@ -456,6 +483,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun formatDeviceKeyField(input: TextFieldValue): TextFieldValue {
+        val rawBeforeCursor = input.text.take(input.selection.end.coerceIn(0, input.text.length))
+            .uppercase()
+            .replace(Regex("[^A-Z0-9]"), "")
+        val digitsBeforeCursor = if (rawBeforeCursor.startsWith("ML")) {
+            rawBeforeCursor.drop(2).filter(Char::isDigit).length
+        } else {
+            rawBeforeCursor.filter(Char::isDigit).length
+        }.coerceIn(0, 6)
+
+        val formatted = normalizeDeviceKey(input.text)
+        val newCursor = when {
+            formatted.isEmpty() -> 0
+            digitsBeforeCursor == 0 -> formatted.length.coerceAtMost(3)
+            digitsBeforeCursor <= 3 -> (3 + digitsBeforeCursor).coerceAtMost(formatted.length)
+            else -> (4 + digitsBeforeCursor).coerceAtMost(formatted.length)
+        }
+        return TextFieldValue(text = formatted, selection = TextRange(newCursor))
+    }
+
     private fun copyToClipboard(label: String, value: String) {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText(label, value))
@@ -464,7 +511,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun MirrorLinkAppScreen() {
-        var viewerKeyInput by remember { mutableStateOf("") }
+        var viewerKeyInput by remember { mutableStateOf(TextFieldValue("")) }
         var viewerCodeInput by remember { mutableStateOf("") }
 
         // Full-screen live remote viewer overlay when streaming as Viewer
@@ -538,10 +585,16 @@ class MainActivity : ComponentActivity() {
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text("Signaling Server (WSS)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = "Use your publicly published MirrorLink URL (ends in /ws). Private AI Studio preview links (ais-pre-...) require browser login and won't work in the APK.",
+                        fontSize = 11.sp,
+                        color = TextMuted
+                    )
                     OutlinedTextField(
                         value = serverUrl,
                         onValueChange = { serverUrl = it },
                         singleLine = true,
+                        placeholder = { Text("wss://your-app.run.app/ws", color = TextMuted) },
                         modifier = Modifier.fillMaxWidth(),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Vermilion,
@@ -552,10 +605,18 @@ class MainActivity : ComponentActivity() {
                     )
                     Button(
                         onClick = {
-                            store.serverWssUrl = serverUrl
-                            signaling.connect(serverUrl)
+                            val normalized = SignalingClient.normalizeWssUrl(serverUrl)
+                            if (normalized == null) {
+                                errorText = "Enter a valid wss:// or https:// server URL."
+                                return@Button
+                            }
+                            serverUrl = normalized
+                            store.serverWssUrl = normalized
+                            errorText = null
+                            statusText = "Connecting signaling..."
+                            signaling.connect(normalized, forceReconnect = true)
                             showServerSettings = false
-                            Toast.makeText(this@MainActivity, "Server URL updated", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@MainActivity, "Reconnecting to server...", Toast.LENGTH_SHORT).show()
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Vermilion),
                         shape = RoundedCornerShape(10.dp)
@@ -965,8 +1026,9 @@ class MainActivity : ComponentActivity() {
                     Text("Pair a new device", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     OutlinedTextField(
                         value = viewerKeyInput,
-                        onValueChange = { viewerKeyInput = normalizeDeviceKey(it) },
+                        onValueChange = { viewerKeyInput = formatDeviceKeyField(it) },
                         label = { Text("1. Host Device Key (ML-XXX-XXX)") },
+                        placeholder = { Text("ML-482-915", color = TextMuted) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                         modifier = Modifier.fillMaxWidth(),
@@ -993,14 +1055,17 @@ class MainActivity : ComponentActivity() {
                     )
                     Button(
                         onClick = {
-                            val normKey = normalizeDeviceKey(viewerKeyInput)
+                            val normKey = normalizeDeviceKey(viewerKeyInput.text)
                             if (!Regex("^ML-\\d{3}-\\d{3}$").matches(normKey) || viewerCodeInput.length != 6) {
                                 errorText = "Enter both a valid Device Key (ML-XXX-XXX) and 6-digit code."
                                 return@Button
                             }
                             errorText = null
-                            signaling.connect(serverUrl)
                             signaling.joinWithKeys(normKey, viewerCodeInput, deviceName)
+                            if (!signaling.isConnected) {
+                                signaling.connect(serverUrl, forceReconnect = true)
+                                statusText = "Connecting to pair..."
+                            }
                         },
                         modifier = Modifier
                             .fillMaxWidth()
