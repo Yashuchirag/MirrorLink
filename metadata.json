@@ -1,0 +1,6 @@
+{
+  "name": "MirrorLink",
+  "description": "Interactive Android remote screen-mirroring studio with live 6-digit pairing over WebRTC, permissions checklist, architecture blueprint, and Kotlin reference code.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

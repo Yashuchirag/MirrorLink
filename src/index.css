@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: #F1F2EE;
+  --color-surface: #FFFFFF;
+  --color-surface-muted: #E6E8E2;
+  --color-ink: #0F1114;
+  --color-ink-secondary: #484E56;
+  --color-ink-muted: #68707A;
+  --color-hairline: rgba(15, 17, 20, 0.09);
+  --color-hardware: #0E1013;
+  --color-hardware-elevated: #171A1F;
+  --color-hardware-raised: #1F232A;
+  --color-hardware-line: rgba(255, 255, 255, 0.1);
+  --color-accent: #E8491B;
+  --color-accent-hover: #CF3C12;
+  --color-signal-live: #14B27A;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--color-hardware);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--color-canvas);
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+.studio-dot-grid {
+  background-image: radial-gradient(rgba(15, 17, 20, 0.13) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.hardware-dot-grid {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.075) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.hardware-line-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+.obsidian-glow {
+  background-image: radial-gradient(circle at 72% 46%, rgba(232, 73, 27, 0.16), transparent 48%),
+    radial-gradient(circle at 20% 80%, rgba(255, 255, 255, 0.045), transparent 45%);
+}
+
+.keycap-bevel {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.38),
+    0 6px 14px rgba(0, 0, 0, 0.25);
+}
+
+.phone-chassis {
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.16),
+    0 0 0 3px #1E2126,
+    0 0 0 4px rgba(232, 73, 27, 0.24),
+    0 36px 70px -18px rgba(0, 0, 0, 0.72),
+    0 12px 24px -8px rgba(0, 0, 0, 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

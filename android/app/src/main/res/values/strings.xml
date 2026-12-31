@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">MirrorLink</string>
+    <string name="remote_control_description">Allows your paired MirrorLink viewer device to send taps, swipes, and Back/Home/Recents navigation while screen sharing is active.</string>
+</resources>
