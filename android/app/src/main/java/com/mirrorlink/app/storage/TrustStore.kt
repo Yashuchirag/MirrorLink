@@ -27,7 +27,14 @@ class TrustStore(context: Context) {
     private val prefs = context.getSharedPreferences("mirrorlink_store", Context.MODE_PRIVATE)
 
     var serverWssUrl: String
-        get() = prefs.getString(KEY_SERVER_URL, DEFAULT_SERVER_WSS) ?: DEFAULT_SERVER_WSS
+        get() {
+            val saved = prefs.getString(KEY_SERVER_URL, DEFAULT_SERVER_WSS)?.trim().orEmpty()
+            if (saved.isEmpty() || saved.contains("ais-pre-") || saved.contains("ais-dev-")) {
+                prefs.edit().putString(KEY_SERVER_URL, DEFAULT_SERVER_WSS).apply()
+                return DEFAULT_SERVER_WSS
+            }
+            return saved
+        }
         set(value) = prefs.edit().putString(KEY_SERVER_URL, value.trim()).apply()
 
     var deviceName: String
@@ -181,7 +188,7 @@ class TrustStore(context: Context) {
     }
 
     companion object {
-        const val DEFAULT_SERVER_WSS = "wss://ais-pre-vkr5pbf7couhs7qxp2ffwk-419081065283.us-east5.run.app/ws"
+        const val DEFAULT_SERVER_WSS = "wss://mirrorlink-3nxn.onrender.com/ws"
         private const val KEY_SERVER_URL = "server_wss_url"
         private const val KEY_DEVICE_NAME = "device_name"
         private const val KEY_HOST_DEVICE_KEY = "host_device_key"
