@@ -46,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,14 +55,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.mirrorlink.app.capture.ScreenCaptureService
@@ -105,6 +108,7 @@ class MainActivity : ComponentActivity() {
     private var streaming by mutableStateOf(false)
     private var pendingViewerName by mutableStateOf<String?>(null)
     private var pendingViewerCode by mutableStateOf<String?>(null)
+    private var activeViewerTokenId by mutableStateOf<String?>(null)
     private var remoteTrack by mutableStateOf<VideoTrack?>(null)
     private var savedHosts by mutableStateOf<List<SavedHost>>(emptyList())
     private var onlineKeys by mutableStateOf<Set<String>>(emptySet())
@@ -302,6 +306,7 @@ class MainActivity : ComponentActivity() {
         sessionCode = ""
         hostToken = ""
         pendingViewerName = null
+        activeViewerTokenId = null
         remoteTrack = null
         statusText = if (wsOnline) "Signaling ready" else "Disconnected"
     }
@@ -356,6 +361,9 @@ class MainActivity : ComponentActivity() {
                 val tokenId = msg.optString("tokenId", "")
                 val tokenHash = msg.optString("tokenHash", "")
                 val isTrusted = msg.optBoolean("isTrustedReconnect", false)
+                if (tokenId.isNotEmpty()) {
+                    activeViewerTokenId = tokenId
+                }
                 if (tokenId.isNotEmpty() && tokenHash.isNotEmpty() && !isTrusted) {
                     val now = System.currentTimeMillis()
                     store.upsertTrustedViewer(TrustedViewer(tokenId, tokenHash, viewerName, now, now))
@@ -364,9 +372,23 @@ class MainActivity : ComponentActivity() {
                 val newCode = msg.optString("newSessionCode", "")
                 if (newCode.isNotEmpty()) sessionCode = newCode
                 pendingViewerName = null
-                statusText = "Connecting WebRTC stream..."
+                statusText = "Connected to $viewerName"
                 webRtc.createPeerConnection(isHost = true)
                 webRtc.createAndSendOffer()
+            }
+
+            "host:revoked" -> {
+                val revokedId = msg.optString("tokenId", "")
+                val wasActive = msg.optBoolean("disconnectedActive", false) ||
+                    (revokedId.isNotEmpty() && revokedId == activeViewerTokenId)
+                if (wasActive) {
+                    webRtc.closePeer()
+                    streaming = false
+                    remoteTrack = null
+                    pendingViewerName = null
+                    activeViewerTokenId = null
+                    statusText = if (hostOnline) "Access revoked · Ready to pair" else "Access revoked"
+                }
             }
 
             "viewer:presence" -> {
@@ -409,9 +431,11 @@ class MainActivity : ComponentActivity() {
                     savedHosts = store.getSavedHosts()
                 }
                 webRtc.closePeer()
+                surfaceRenderer = null
                 streaming = false
                 remoteTrack = null
-                errorText = msg.optString("message", "Saved access was revoked by the host.")
+                statusText = "Access revoked"
+                errorText = msg.optString("message", "Saved access was revoked by the host. Pair again with a new 6-digit code.")
             }
 
             "webrtc:offer" -> {
@@ -464,6 +488,7 @@ class MainActivity : ComponentActivity() {
                 streaming = false
                 remoteTrack = null
                 pendingViewerName = null
+                activeViewerTokenId = null
                 statusText = if (hostOnline) "Online · Ready to pair" else "Peer disconnected"
             }
 
@@ -483,24 +508,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun formatDeviceKeyField(input: TextFieldValue): TextFieldValue {
-        val rawBeforeCursor = input.text.take(input.selection.end.coerceIn(0, input.text.length))
-            .uppercase()
-            .replace(Regex("[^A-Z0-9]"), "")
-        val digitsBeforeCursor = if (rawBeforeCursor.startsWith("ML")) {
-            rawBeforeCursor.drop(2).filter(Char::isDigit).length
-        } else {
-            rawBeforeCursor.filter(Char::isDigit).length
-        }.coerceIn(0, 6)
-
-        val formatted = normalizeDeviceKey(input.text)
-        val newCursor = when {
-            formatted.isEmpty() -> 0
-            digitsBeforeCursor == 0 -> formatted.length.coerceAtMost(3)
-            digitsBeforeCursor <= 3 -> (3 + digitsBeforeCursor).coerceAtMost(formatted.length)
-            else -> (4 + digitsBeforeCursor).coerceAtMost(formatted.length)
+    private val deviceKeyVisualTransformation = VisualTransformation { text ->
+        val digits = text.text
+        val out = StringBuilder()
+        for (i in digits.indices) {
+            out.append(digits[i])
+            if (i == 2 && i != digits.lastIndex) out.append('-')
         }
-        return TextFieldValue(text = formatted, selection = TextRange(newCursor))
+        val offsetTranslator = object : OffsetMapping {
+            override fun originalToTransformed(offset: Int): Int {
+                val clamped = offset.coerceIn(0, digits.length)
+                return if (clamped <= 3) clamped else (clamped + 1).coerceAtMost(out.length)
+            }
+
+            override fun transformedToOriginal(offset: Int): Int {
+                val clamped = offset.coerceIn(0, out.length)
+                return if (clamped <= 3) clamped else (clamped - 1).coerceAtMost(digits.length)
+            }
+        }
+        TransformedText(AnnotatedString(out.toString()), offsetTranslator)
     }
 
     private fun copyToClipboard(label: String, value: String) {
@@ -511,8 +537,15 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun MirrorLinkAppScreen() {
-        var viewerKeyInput by remember { mutableStateOf(TextFieldValue("")) }
+        var viewerKeyDigits by remember { mutableStateOf("") }
         var viewerCodeInput by remember { mutableStateOf("") }
+
+        LaunchedEffect(activeRole, wsOnline, savedHosts.size) {
+            while (activeRole == "viewer" && wsOnline && savedHosts.isNotEmpty()) {
+                refreshPresence()
+                delay(5000L)
+            }
+        }
 
         // Full-screen live remote viewer overlay when streaming as Viewer
         val currentTrack = remoteTrack
@@ -916,13 +949,32 @@ class MainActivity : ComponentActivity() {
                                     color = Vermilion,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.clickable {
+                                        val isActive = viewer.tokenId == activeViewerTokenId
                                         store.revokeTrustedViewer(viewer.tokenId)
                                         trustedViewers = store.getTrustedViewers()
                                         signaling.revokeToken(viewer.tokenId)
+                                        if (isActive) {
+                                            webRtc.closePeer()
+                                            streaming = false
+                                            remoteTrack = null
+                                            pendingViewerName = null
+                                            activeViewerTokenId = null
+                                            statusText = if (hostOnline) "Access revoked · Ready to pair" else "Access revoked"
+                                        }
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            "Access revoked. New 6-digit code required to reconnect.",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
                                     }
                                 )
                             }
                         }
+                        Text(
+                            text = "Revoking disconnects that viewer immediately and requires a new 6-digit code next time. Tap Stop above to end a session while keeping one-tap access.",
+                            fontSize = 11.sp,
+                            color = TextMuted
+                        )
                     }
                 }
             } else {
@@ -936,11 +988,32 @@ class MainActivity : ComponentActivity() {
                         .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "Saved Devices (${savedHosts.size})",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Saved Devices (${savedHosts.size})",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (savedHosts.isNotEmpty()) {
+                            Text(
+                                text = "Refresh",
+                                fontSize = 12.sp,
+                                color = Vermilion,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable {
+                                    if (!signaling.isConnected) {
+                                        signaling.connect(serverUrl, forceReconnect = true)
+                                    } else {
+                                        refreshPresence()
+                                    }
+                                }
+                            )
+                        }
+                    }
                     if (savedHosts.isEmpty()) {
                         Text(
                             text = "Connect once below and your host phone will save here for one-tap access.",
@@ -992,6 +1065,9 @@ class MainActivity : ComponentActivity() {
                                                 host.trustToken,
                                                 deviceName
                                             )
+                                            if (!signaling.isConnected) {
+                                                signaling.connect(serverUrl, forceReconnect = true)
+                                            }
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = Vermilion),
                                         shape = RoundedCornerShape(8.dp)
@@ -1025,12 +1101,25 @@ class MainActivity : ComponentActivity() {
                 ) {
                     Text("Pair a new device", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     OutlinedTextField(
-                        value = viewerKeyInput,
-                        onValueChange = { viewerKeyInput = formatDeviceKeyField(it) },
-                        label = { Text("1. Host Device Key (ML-XXX-XXX)") },
-                        placeholder = { Text("ML-482-915", color = TextMuted) },
+                        value = viewerKeyDigits,
+                        onValueChange = { raw ->
+                            val cleaned = raw.uppercase().let {
+                                if (it.startsWith("ML")) it.drop(2) else it
+                            }.filter(Char::isDigit).take(6)
+                            viewerKeyDigits = cleaned
+                        },
+                        label = { Text("1. Host Device Key (6 digits)") },
+                        prefix = {
+                            Text(
+                                text = "ML-",
+                                fontFamily = FontFamily.Monospace,
+                                color = TextMuted
+                            )
+                        },
+                        placeholder = { Text("482-915", color = TextMuted) },
+                        visualTransformation = deviceKeyVisualTransformation,
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth(),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Vermilion,
@@ -1055,11 +1144,11 @@ class MainActivity : ComponentActivity() {
                     )
                     Button(
                         onClick = {
-                            val normKey = normalizeDeviceKey(viewerKeyInput.text)
-                            if (!Regex("^ML-\\d{3}-\\d{3}$").matches(normKey) || viewerCodeInput.length != 6) {
-                                errorText = "Enter both a valid Device Key (ML-XXX-XXX) and 6-digit code."
+                            if (viewerKeyDigits.length != 6 || viewerCodeInput.length != 6) {
+                                errorText = "Enter all 6 digits of the Host Device Key and the 6-digit pairing code."
                                 return@Button
                             }
+                            val normKey = "ML-${viewerKeyDigits.substring(0, 3)}-${viewerKeyDigits.substring(3, 6)}"
                             errorText = null
                             signaling.joinWithKeys(normKey, viewerCodeInput, deviceName)
                             if (!signaling.isConnected) {

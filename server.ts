@@ -413,7 +413,9 @@ function attachSignaling(server: http.Server): void {
           room.revokedTokenIds.add(tokenId);
           room.trustedById.delete(tokenId);
 
+          let disconnectedActive = false;
           if (room.viewerWs && room.viewerTokenId === tokenId) {
+            disconnectedActive = true;
             const revokedWs = room.viewerWs;
             const viewerInfo = clientMeta.get(revokedWs);
             if (viewerInfo) {
@@ -431,7 +433,7 @@ function attachSignaling(server: http.Server): void {
               message: 'The host revoked your saved access. Ask for a new one-time pairing code to reconnect.',
             });
           }
-          sendJson(room.hostWs, { type: 'host:revoked', tokenId });
+          sendJson(room.hostWs, { type: 'host:revoked', tokenId, disconnectedActive });
           break;
         }
 
