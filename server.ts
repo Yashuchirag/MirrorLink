@@ -17,8 +17,16 @@ const MAX_JOIN_ATTEMPTS_PER_WINDOW = 10;
 const RATE_WINDOW_MS = 60 * 1000;
 const MAX_PAYLOAD_BYTES = 64 * 1024;
 const MAX_ROOMS = 500;
+const MIN_ANDROID_VERSION_CODE = Math.max(
+  1,
+  Number(process.env.MIN_ANDROID_VERSION_CODE || 2) || 2
+);
+const LATEST_ANDROID_VERSION_NAME =
+  (process.env.LATEST_ANDROID_VERSION_NAME || '1.1.0').trim() || '1.1.0';
+const APK_DOWNLOAD_URL = (process.env.APK_DOWNLOAD_URL || '').trim();
 
 type ClientRole = 'host' | 'viewer';
+type ClientKind = 'web' | 'android' | 'unknown';
 
 interface TrustedViewerRecord {
   tokenId: string;
@@ -59,6 +67,9 @@ interface ClientMeta {
   deviceKey: string | null;
   deviceName: string;
   joinAttempts: number[];
+  clientType: ClientKind;
+  appVersionCode: number;
+  appVersionName: string;
 }
 
 const roomsByKey = new Map<string, RoomState>();
@@ -262,10 +273,55 @@ function attachSignaling(server: http.Server): void {
       deviceKey: null,
       deviceName: 'Web Device',
       joinAttempts: [],
+      clientType: 'unknown',
+      appVersionCode: 0,
+      appVersionName: '',
     };
     clientMeta.set(ws, meta);
 
-    sendJson(ws, { type: 'server:ready', clientId: meta.id });
+    sendJson(ws, {
+      type: 'server:ready',
+      clientId: meta.id,
+      minAndroidVersionCode: MIN_ANDROID_VERSION_CODE,
+      latestAndroidVersionName: LATEST_ANDROID_VERSION_NAME,
+    });
+
+    const recordClientIdentity = (msg: Record<string, unknown>) => {
+      if (msg.clientType === 'web') {
+        meta.clientType = 'web';
+      } else if (msg.clientType === 'android') {
+        meta.clientType = 'android';
+      }
+      if (typeof msg.appVersionCode === 'number' && Number.isFinite(msg.appVersionCode)) {
+        meta.appVersionCode = Math.floor(msg.appVersionCode);
+      }
+      if (typeof msg.appVersionName === 'string') {
+        meta.appVersionName = msg.appVersionName.slice(0, 32);
+      }
+    };
+
+    const rejectOutdatedApp = (): boolean => {
+      if (meta.clientType === 'web') return false;
+      if (meta.clientType === 'android' && meta.appVersionCode >= MIN_ANDROID_VERSION_CODE) {
+        return false;
+      }
+      const message =
+        `This version of MirrorLink is outdated and disabled. ` +
+        `Install v${LATEST_ANDROID_VERSION_NAME} (build ${MIN_ANDROID_VERSION_CODE}+) to continue.`;
+      sendJson(ws, {
+        type: 'app:update_required',
+        minVersionCode: MIN_ANDROID_VERSION_CODE,
+        latestVersionName: LATEST_ANDROID_VERSION_NAME,
+        downloadUrl: APK_DOWNLOAD_URL,
+        message,
+      });
+      sendJson(ws, {
+        type: 'error',
+        code: 'UPDATE_REQUIRED',
+        message,
+      });
+      return true;
+    };
 
     ws.on('message', (raw) => {
       let msg: Record<string, unknown>;
@@ -280,9 +336,21 @@ function attachSignaling(server: http.Server): void {
 
       const type = msg.type;
       if (typeof type !== 'string') return;
+      recordClientIdentity(msg);
 
       switch (type) {
+        case 'client:hello': {
+          if (rejectOutdatedApp()) return;
+          sendJson(ws, {
+            type: 'client:ok',
+            minAndroidVersionCode: MIN_ANDROID_VERSION_CODE,
+            latestAndroidVersionName: LATEST_ANDROID_VERSION_NAME,
+          });
+          break;
+        }
+
         case 'host:create': {
+          if (rejectOutdatedApp()) return;
           if (roomsByKey.size >= MAX_ROOMS && !msg.deviceKey) {
             sendJson(ws, { type: 'error', code: 'CAPACITY', message: 'Signaling server is at capacity. Try again shortly.' });
             return;
@@ -366,6 +434,7 @@ function attachSignaling(server: http.Server): void {
         }
 
         case 'host:reclaim': {
+          if (rejectOutdatedApp()) return;
           const deviceKey = safeDeviceKey(msg.deviceKey);
           const hostToken = typeof msg.hostToken === 'string' ? msg.hostToken : '';
           if (!deviceKey || !hostToken) return;
@@ -438,6 +507,7 @@ function attachSignaling(server: http.Server): void {
         }
 
         case 'viewer:check_presence': {
+          if (rejectOutdatedApp()) return;
           const items = Array.isArray(msg.devices) ? msg.devices.slice(0, 30) : [];
           const onlineKeys: string[] = [];
           for (const item of items) {
@@ -459,6 +529,7 @@ function attachSignaling(server: http.Server): void {
         }
 
         case 'viewer:join': {
+          if (rejectOutdatedApp()) return;
           if (!checkJoinRateLimit(meta)) {
             sendJson(ws, {
               type: 'error',
@@ -787,7 +858,12 @@ async function startServer(): Promise<void> {
   app.use(express.json({ limit: '16kb' }));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, signalingReady: true });
+    res.json({
+      ok: true,
+      signalingReady: true,
+      minAndroidVersionCode: MIN_ANDROID_VERSION_CODE,
+      latestAndroidVersionName: LATEST_ANDROID_VERSION_NAME,
+    });
   });
 
   const server = http.createServer(app);

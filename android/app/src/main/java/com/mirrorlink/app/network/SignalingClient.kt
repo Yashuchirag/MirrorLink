@@ -12,6 +12,8 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 class SignalingClient(
+    private val appVersionCode: Int,
+    private val appVersionName: String,
     private val onConnected: () -> Unit,
     private val onDisconnected: () -> Unit,
     private val onError: (String) -> Unit,
@@ -72,12 +74,15 @@ class SignalingClient(
                 if (webSocket !== socket) return
                 isConnected = true
                 reconnectAttempt = 0
+                webSocket.send(
+                    withVersion(JSONObject().put("type", "client:hello")).toString()
+                )
                 val queued = synchronized(pendingQueue) {
                     val copy = pendingQueue.toList()
                     pendingQueue.clear()
                     copy
                 }
-                queued.forEach { webSocket.send(it.toString()) }
+                queued.forEach { webSocket.send(withVersion(it).toString()) }
                 mainHandler.post { onConnected() }
             }
 
@@ -157,14 +162,22 @@ class SignalingClient(
         old?.close(1000, "Closing")
     }
 
+    private fun withVersion(payload: JSONObject): JSONObject {
+        return payload
+            .put("clientType", "android")
+            .put("appVersionCode", appVersionCode)
+            .put("appVersionName", appVersionName)
+    }
+
     fun send(payload: JSONObject, queueIfConnecting: Boolean = false) {
+        val enriched = withVersion(payload)
         val ws = socket
         if (ws != null && isConnected) {
-            ws.send(payload.toString())
+            ws.send(enriched.toString())
         } else if (queueIfConnecting) {
             synchronized(pendingQueue) {
-                pendingQueue.removeAll { it.optString("type") == payload.optString("type") }
-                pendingQueue.add(payload)
+                pendingQueue.removeAll { it.optString("type") == enriched.optString("type") }
+                pendingQueue.add(enriched)
             }
         }
     }

@@ -354,6 +354,7 @@ export function useMirrorSession(): UseMirrorSessionResult {
     }
     sendWs({
       type: 'viewer:check_presence',
+      clientType: 'web',
       devices: list.map((d) => ({
         deviceKey: d.deviceKey,
         tokenId: d.tokenId,
@@ -688,6 +689,7 @@ export function useMirrorSession(): UseMirrorSessionResult {
           ws.send(
             JSON.stringify({
               type: 'host:reclaim',
+              clientType: 'web',
               deviceKey: hostDeviceKeyRef.current,
               hostToken: hostTokenRef.current,
             })
@@ -993,6 +995,7 @@ export function useMirrorSession(): UseMirrorSessionResult {
       const registerHost = () => {
         sendWs({
           type: 'host:create',
+          clientType: 'web',
           deviceKey: hostDeviceKeyRef.current,
           hostToken: hostTokenRef.current,
           deviceName: deviceNameRef.current,
@@ -1047,6 +1050,7 @@ export function useMirrorSession(): UseMirrorSessionResult {
       const sendJoin = () => {
         sendWs({
           type: 'viewer:join',
+          clientType: 'web',
           deviceKey: normalizedKey,
           sessionCode: cleanCode,
           deviceName: deviceNameRef.current,
@@ -1073,6 +1077,7 @@ export function useMirrorSession(): UseMirrorSessionResult {
       const sendJoin = () => {
         sendWs({
           type: 'viewer:join',
+          clientType: 'web',
           deviceKey: saved.deviceKey,
           tokenId: saved.tokenId,
           trustToken: saved.trustToken,

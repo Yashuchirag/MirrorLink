@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -114,6 +115,10 @@ class MainActivity : ComponentActivity() {
     private var onlineKeys by mutableStateOf<Set<String>>(emptySet())
     private var trustedViewers by mutableStateOf<List<TrustedViewer>>(emptyList())
     private var showServerSettings by mutableStateOf(false)
+    private var updateRequiredMessage by mutableStateOf<String?>(null)
+    private var updateDownloadUrl by mutableStateOf("")
+    private var installedVersionName by mutableStateOf("1.1.0")
+    private var installedVersionCode by mutableStateOf(2)
 
     private var pendingProjectionData: Intent? = null
     private var surfaceRenderer: SurfaceViewRenderer? = null
@@ -196,7 +201,20 @@ class MainActivity : ComponentActivity() {
             }
         )
 
+        val pkgInfo = runCatching { packageManager.getPackageInfo(packageName, 0) }.getOrNull()
+        val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            pkgInfo?.longVersionCode?.toInt() ?: 2
+        } else {
+            @Suppress("DEPRECATION")
+            pkgInfo?.versionCode ?: 2
+        }
+        val versionName = pkgInfo?.versionName ?: "1.1.0"
+        installedVersionCode = versionCode
+        installedVersionName = versionName
+
         signaling = SignalingClient(
+            appVersionCode = versionCode,
+            appVersionName = versionName,
             onConnected = {
                 wsOnline = true
                 errorText = null
@@ -327,6 +345,29 @@ class MainActivity : ComponentActivity() {
 
     private fun handleSignalingMessage(msg: JSONObject) {
         when (msg.optString("type")) {
+            "client:ok" -> {
+                updateRequiredMessage = null
+            }
+
+            "app:update_required" -> {
+                val message = msg.optString(
+                    "message",
+                    "This version of MirrorLink is outdated and disabled. Install the latest APK to continue."
+                )
+                updateDownloadUrl = msg.optString("downloadUrl", "").trim()
+                updateRequiredMessage = message
+                webRtc.closePeer()
+                webRtc.stopScreenCapture()
+                stopService(Intent(this, ScreenCaptureService::class.java))
+                hostOnline = false
+                streaming = false
+                remoteTrack = null
+                activeViewerTokenId = null
+                pendingViewerName = null
+                sessionCode = ""
+                statusText = "Update required"
+            }
+
             "host:created" -> {
                 hostToken = msg.optString("hostToken", "")
                 sessionCode = msg.optString("sessionCode", msg.optString("code", ""))
@@ -547,6 +588,76 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        // Full-screen update lock screen when server requires a newer APK version
+        val blockedMsg = updateRequiredMessage
+        if (blockedMsg != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(ObsidianBg)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(ElevatedCard)
+                        .border(1.dp, Vermilion.copy(alpha = 0.6f), RoundedCornerShape(22.dp))
+                        .padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text(
+                        text = "Update Required",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                    Text(
+                        text = blockedMsg,
+                        fontSize = 13.sp,
+                        color = TextMuted
+                    )
+                    Text(
+                        text = "Installed: v$installedVersionName (build $installedVersionCode)",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        color = TextMuted
+                    )
+                    if (updateDownloadUrl.startsWith("https://") || updateDownloadUrl.startsWith("http://")) {
+                        Button(
+                            onClick = {
+                                runCatching {
+                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(updateDownloadUrl)))
+                                }.onFailure {
+                                    Toast.makeText(this@MainActivity, "Open GitHub Releases to download the latest APK.", Toast.LENGTH_LONG).show()
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Vermilion),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Download Latest APK", fontWeight = FontWeight.SemiBold, color = Color.White)
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            updateRequiredMessage = null
+                            statusText = "Checking server..."
+                            signaling.connect(serverUrl, forceReconnect = true)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Check Again", color = Color.White)
+                    }
+                }
+            }
+            return
+        }
+
         // Full-screen live remote viewer overlay when streaming as Viewer
         val currentTrack = remoteTrack
         if (activeRole == "viewer" && streaming && currentTrack != null) {
@@ -576,12 +687,23 @@ class MainActivity : ComponentActivity() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text(
-                        text = "MirrorLink",
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "MirrorLink",
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "v$installedVersionName",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            color = TextMuted
+                        )
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
