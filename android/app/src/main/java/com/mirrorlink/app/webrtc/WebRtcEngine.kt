@@ -64,11 +64,13 @@ class WebRtcEngine(
             }
         })
         capturer = screenCapturer
-        surfaceHelper = SurfaceTextureHelper.create("MirrorCaptureThread", eglBase.eglBaseContext)
-        videoSource = factory.createVideoSource(screenCapturer.isScreencast)
-        screenCapturer.initialize(surfaceHelper, context, videoSource?.capturerObserver)
+        val helper = SurfaceTextureHelper.create("MirrorCaptureThread", eglBase.eglBaseContext)
+        val source = factory.createVideoSource(screenCapturer.isScreencast)
+        surfaceHelper = helper
+        videoSource = source
+        screenCapturer.initialize(helper, context, source.capturerObserver)
         screenCapturer.startCapture(width, height, fps)
-        localVideoTrack = factory.createVideoTrack("mirror_screen_track", videoSource)
+        localVideoTrack = factory.createVideoTrack("mirror_screen_track", source)
     }
 
     fun createPeerConnection(isHost: Boolean) {
@@ -121,8 +123,9 @@ class WebRtcEngine(
             }
         })
 
-        if (isHost && localVideoTrack != null) {
-            peerConnection?.addTrack(localVideoTrack, listOf("mirrorlink_stream"))
+        val track = localVideoTrack
+        if (isHost && track != null) {
+            peerConnection?.addTrack(track, listOf("mirrorlink_stream"))
         }
     }
 

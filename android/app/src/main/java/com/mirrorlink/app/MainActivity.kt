@@ -48,6 +48,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -463,13 +464,14 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun MirrorLinkAppScreen() {
-        var viewerKeyInput by mutableStateOf("")
-        var viewerCodeInput by mutableStateOf("")
+        var viewerKeyInput by remember { mutableStateOf("") }
+        var viewerCodeInput by remember { mutableStateOf("") }
 
         // Full-screen live remote viewer overlay when streaming as Viewer
-        if (activeRole == "viewer" && streaming && remoteTrack != null) {
+        val currentTrack = remoteTrack
+        if (activeRole == "viewer" && streaming && currentTrack != null) {
             RemoteViewerScreen(
-                track = remoteTrack!!,
+                track = currentTrack,
                 onGesture = { kind, x1, y1, x2, y2 ->
                     signaling.sendGesture(kind, x1, y1, x2, y2)
                 },
@@ -599,7 +601,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            if (errorText != null) {
+            errorText?.let { msg ->
                 Surface(
                     color = Vermilion.copy(alpha = 0.16f),
                     shape = RoundedCornerShape(14.dp),
@@ -608,7 +610,7 @@ class MainActivity : ComponentActivity() {
                         .border(1.dp, Vermilion.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
                 ) {
                     Text(
-                        text = errorText!!,
+                        text = msg,
                         color = Color.White,
                         fontSize = 13.sp,
                         modifier = Modifier.padding(14.dp)
@@ -1023,9 +1025,6 @@ class MainActivity : ComponentActivity() {
         onNav: (String) -> Unit,
         onDisconnect: () -> Unit
     ) {
-        var downX = 0f
-        var downY = 0f
-
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1034,6 +1033,8 @@ class MainActivity : ComponentActivity() {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
+                    var downX = 0f
+                    var downY = 0f
                     SurfaceViewRenderer(ctx).apply {
                         init(webRtc.eglBase.eglBaseContext, null)
                         setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)

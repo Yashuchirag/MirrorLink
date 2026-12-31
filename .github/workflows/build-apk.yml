@@ -26,9 +26,19 @@ jobs:
         with:
           gradle-version: 8.9
 
+      - name: Ensure Android SDK 35 & Accept Licenses
+        run: |
+          SDK_DIR="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          SDK_MGR="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDK_MGR" ]; then
+            set +o pipefail
+            yes | "$SDK_MGR" --licenses > /dev/null || true
+            "$SDK_MGR" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          fi
+
       - name: Build Debug APK
         working-directory: android
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Rename APK
         run: cp android/app/build/outputs/apk/debug/app-debug.apk mirrorlink.apk
