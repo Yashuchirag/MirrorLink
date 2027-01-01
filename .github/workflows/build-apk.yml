@@ -36,9 +36,32 @@ jobs:
             "$SDK_MGR" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
           fi
 
+      - name: Decode permanent signing keystore (if configured)
+        id: keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/mirrorlink-signing.jks"
+            echo "path=$RUNNER_TEMP/mirrorlink-signing.jks" >> "$GITHUB_OUTPUT"
+            echo "Using permanent signing keystore from GitHub Secrets."
+          else
+            echo "path=" >> "$GITHUB_OUTPUT"
+            echo "No permanent keystore secret found; using temporary debug keystore."
+          fi
+
       - name: Build Debug APK
         working-directory: android
+        env:
+          KEYSTORE_PATH: ${{ steps.keystore.outputs.path }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Clean up temporary keystore file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/mirrorlink-signing.jks"
 
       - name: Rename APK
         run: cp android/app/build/outputs/apk/debug/app-debug.apk mirrorlink.apk
