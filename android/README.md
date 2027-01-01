@@ -1,19 +1,15 @@
 # MirrorLink Android App (`/android`)
 
-This is the real native Kotlin + Jetpack Compose + WebRTC Android app for **MirrorLink**.
+Native **Kotlin + Jetpack Compose + WebRTC** Android client (`v1.1.1`, build `3`) for **MirrorLink**.
 
-## How to get your installable APK (automatic via GitHub)
-1. Push this project to GitHub using the **GitHub** button in AI Studio.
-2. Open your repository on GitHub and click the **Actions** tab to watch **Build Android APK** run (~2–3 minutes).
-3. Once it finishes, open **Releases → MirrorLink Android APK (Latest)** and download **`mirrorlink.apk`** on both Android phones!
+For full setup, Render hosting, version-lock environment variables, and permanent signing key instructions, see the [root README](../README.md).
 
-## Installing on both phones
-1. Tap the downloaded `mirrorlink.apk` and approve **Install unknown apps** once.
-2. If Google Play Protect shows a warning (normal for sideloaded screen-capture + Accessibility apps), tap **More details → Install anyway**.
-3. On the phone you want to control remotely (Android 13–15):
-   - Open **Settings → Apps → MirrorLink → ⋮ (top right) → Allow restricted settings**.
-   - Back inside MirrorLink, tap **Remote Touch Control → Settings** and enable **MirrorLink** under **Accessibility**.
-4. Tap **Server** inside MirrorLink anytime to point the APK to your own published `wss://<domain>/ws` signaling URL.
+## Quick Overview
 
-## Building locally in Android Studio
-Open the `/android` folder directly in Android Studio (Meerkat or newer), let Gradle sync, and select **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
+- **Automatic APK builds:** Pushing to `main`/`master` runs `.github/workflows/build-apk.yml` and publishes `mirrorlink.apk` to **Releases → MirrorLink Android APK (Latest)**.
+- **Default signaling server:** `wss://mirrorlink-3nxn.onrender.com/ws` (editable anytime via the **Server** button inside the app).
+- **In-place updates:** Configure `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` in GitHub Secrets so every future APK installs directly over the previous build.
+- **Permissions:**
+  - `FOREGROUND_SERVICE_MEDIA_PROJECTION` — screen capture with persistent **Stop sharing** notification.
+  - `BIND_ACCESSIBILITY_SERVICE` (optional) — gesture/navigation dispatch only (`canRetrieveWindowContent="false"`). On Android 13–15, unlock via **Settings → Apps → MirrorLink → ⋮ → Allow restricted settings**.
+- **Local build:** Open `/android` in Android Studio (Meerkat or newer) and run **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
