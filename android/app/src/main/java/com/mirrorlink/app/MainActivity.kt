@@ -85,10 +85,12 @@ import kotlin.math.hypot
 private val ObsidianBg = Color(0xFF0E1013)
 private val ElevatedCard = Color(0xFF171A1F)
 private val KeycapBg = Color(0xFF1F232A)
-private val Hairline = Color(0x1FFFFFFF)
+private val Hairline = Color(0x2BFFFFFF)
 private val Vermilion = Color(0xFFE8491B)
-private val LiveGreen = Color(0xFF14B27A)
-private val TextMuted = Color(0xFFA0A7B0)
+private val VermilionBright = Color(0xFFFF7A52)
+private val LiveGreen = Color(0xFF1FD193)
+private val TextPrimary = Color(0xFFF5F7FA)
+private val TextMuted = Color(0xFFC2C9D4)
 
 class MainActivity : ComponentActivity() {
 
@@ -246,11 +248,19 @@ class MainActivity : ComponentActivity() {
                     primary = Vermilion,
                     background = ObsidianBg,
                     surface = ElevatedCard,
-                    onBackground = Color.White,
-                    onSurface = Color.White
+                    onPrimary = Color.White,
+                    onBackground = TextPrimary,
+                    onSurface = TextPrimary,
+                    onSurfaceVariant = TextMuted
                 )
             ) {
-                MirrorLinkAppScreen()
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = ObsidianBg,
+                    contentColor = TextPrimary
+                ) {
+                    MirrorLinkAppScreen()
+                }
             }
         }
     }
@@ -739,7 +749,12 @@ class MainActivity : ComponentActivity() {
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("Signaling Server (WSS)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = "Signaling Server (WSS)",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary
+                    )
                     Text(
                         text = "Use your publicly published MirrorLink URL (ends in /ws). Private AI Studio preview links (ais-pre-...) require browser login and won't work in the APK.",
                         fontSize = 11.sp,
@@ -1014,7 +1029,12 @@ class MainActivity : ComponentActivity() {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Remote Touch Control", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = "Remote Touch Control",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TextPrimary
+                            )
                             Text(
                                 text = if (RemoteControlService.isEnabled) "Enabled via Accessibility" else "View-only (tap to enable control)",
                                 fontSize = 11.sp,
@@ -1044,8 +1064,9 @@ class MainActivity : ComponentActivity() {
                 ) {
                     Text(
                         text = "Trusted Viewers (${trustedViewers.size})",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
                     )
                     if (trustedViewers.isEmpty()) {
                         Text(
@@ -1060,41 +1081,65 @@ class MainActivity : ComponentActivity() {
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(KeycapBg)
+                                    .border(1.dp, Hairline, RoundedCornerShape(12.dp))
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(viewer.deviceName, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                Text(
-                                    text = "Revoke",
-                                    fontSize = 12.sp,
-                                    color = Vermilion,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.clickable {
-                                        val isActive = viewer.tokenId == activeViewerTokenId
-                                        store.revokeTrustedViewer(viewer.tokenId)
-                                        trustedViewers = store.getTrustedViewers()
-                                        signaling.revokeToken(viewer.tokenId)
-                                        if (isActive) {
-                                            webRtc.closePeer()
-                                            streaming = false
-                                            remoteTrack = null
-                                            pendingViewerName = null
-                                            activeViewerTokenId = null
-                                            statusText = if (hostOnline) "Access revoked · Ready to pair" else "Access revoked"
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = viewer.deviceName,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = TextPrimary
+                                    )
+                                    Text(
+                                        text = if (viewer.tokenId == activeViewerTokenId) "Currently connected" else "Trusted · One-tap reconnect",
+                                        fontSize = 11.sp,
+                                        color = if (viewer.tokenId == activeViewerTokenId) LiveGreen else TextMuted
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Vermilion.copy(alpha = 0.2f))
+                                        .border(1.dp, VermilionBright.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            val isActive = viewer.tokenId == activeViewerTokenId
+                                            store.revokeTrustedViewer(viewer.tokenId)
+                                            trustedViewers = store.getTrustedViewers()
+                                            signaling.revokeToken(viewer.tokenId)
+                                            if (isActive) {
+                                                webRtc.closePeer()
+                                                streaming = false
+                                                remoteTrack = null
+                                                pendingViewerName = null
+                                                activeViewerTokenId = null
+                                                statusText = if (hostOnline) "Access revoked · Ready to pair" else "Access revoked"
+                                            }
+                                            Toast.makeText(
+                                                this@MainActivity,
+                                                "Access revoked. New 6-digit code required to reconnect.",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
                                         }
-                                        Toast.makeText(
-                                            this@MainActivity,
-                                            "Access revoked. New 6-digit code required to reconnect.",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                )
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = "Revoke",
+                                        fontSize = 12.sp,
+                                        color = VermilionBright,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                             }
                         }
                         Text(
                             text = "Revoking disconnects that viewer immediately and requires a new 6-digit code next time. Tap Stop above to end a session while keeping one-tap access.",
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = TextMuted
                         )
                     }
@@ -1117,14 +1162,15 @@ class MainActivity : ComponentActivity() {
                     ) {
                         Text(
                             text = "Saved Devices (${savedHosts.size})",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary
                         )
                         if (savedHosts.isNotEmpty()) {
                             Text(
                                 text = "Refresh",
                                 fontSize = 12.sp,
-                                color = Vermilion,
+                                color = VermilionBright,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.clickable {
                                     if (!signaling.isConnected) {
@@ -1167,13 +1213,18 @@ class MainActivity : ComponentActivity() {
                                                     .background(LiveGreen)
                                             )
                                         }
-                                        Text(host.deviceName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            text = host.deviceName,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = TextPrimary
+                                        )
                                     }
                                     Text(
                                         text = "${host.deviceKey} · ${if (isOnline) "Online" else "Offline"}",
                                         fontFamily = FontFamily.Monospace,
                                         fontSize = 11.sp,
-                                        color = TextMuted
+                                        color = if (isOnline) LiveGreen else TextMuted
                                     )
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1221,7 +1272,12 @@ class MainActivity : ComponentActivity() {
                         .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("Pair a new device", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = "Pair a new device",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
                     OutlinedTextField(
                         value = viewerKeyDigits,
                         onValueChange = { raw ->
