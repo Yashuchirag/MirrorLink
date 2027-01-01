@@ -2,8 +2,8 @@
 
 **MirrorLink** is a peer-to-peer Android screen-mirroring and remote-control app with a **native Kotlin + Jetpack Compose + WebRTC Android client** (`/android`), a **React + Vite web studio** (`/src`), a **Node.js/Express WebSocket signaling server** (`server.ts`), and **automated GitHub Actions APK builds** (`.github/workflows/build-apk.yml`).
 
-> Current Android app version: **`v1.1.1` (build `3`)**  
-> Minimum allowed Android build (server default): **`2` (`v1.1.0`)**  
+> Current Android app version: **`v1.1.2` (build `4`)**  
+> Minimum allowed Android build (server default): **`4` (`v1.1.2`)**  
 > Default hosted signaling server: `wss://mirrorlink-3nxn.onrender.com/ws`
 
 ---

@@ -1,6 +1,6 @@
 # MirrorLink Android App (`/android`)
 
-Native **Kotlin + Jetpack Compose + WebRTC** Android client (`v1.1.1`, build `3`) for **MirrorLink**.
+Native **Kotlin + Jetpack Compose + WebRTC** Android client (`v1.1.2`, build `4`) for **MirrorLink**.
 
 For full setup, Render hosting, version-lock environment variables, and permanent signing key instructions, see the [root README](../README.md).
 

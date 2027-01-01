@@ -119,8 +119,8 @@ class MainActivity : ComponentActivity() {
     private var showServerSettings by mutableStateOf(false)
     private var updateRequiredMessage by mutableStateOf<String?>(null)
     private var updateDownloadUrl by mutableStateOf("")
-    private var installedVersionName by mutableStateOf("1.1.0")
-    private var installedVersionCode by mutableStateOf(2)
+    private var installedVersionName by mutableStateOf("1.1.2")
+    private var installedVersionCode by mutableStateOf(4)
 
     private var pendingProjectionData: Intent? = null
     private var surfaceRenderer: SurfaceViewRenderer? = null
@@ -205,12 +205,12 @@ class MainActivity : ComponentActivity() {
 
         val pkgInfo = runCatching { packageManager.getPackageInfo(packageName, 0) }.getOrNull()
         val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            pkgInfo?.longVersionCode?.toInt() ?: 2
+            pkgInfo?.longVersionCode?.toInt() ?: 4
         } else {
             @Suppress("DEPRECATION")
-            pkgInfo?.versionCode ?: 2
+            pkgInfo?.versionCode ?: 4
         }
-        val versionName = pkgInfo?.versionName ?: "1.1.0"
+        val versionName = pkgInfo?.versionName ?: "1.1.2"
         installedVersionCode = versionCode
         installedVersionName = versionName
 
@@ -1345,7 +1345,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "MirrorLink v$installedVersionName (build $installedVersionCode) · Auto-update verified",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    color = TextMuted
+                )
+            }
         }
     }
 

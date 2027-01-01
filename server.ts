@@ -19,10 +19,10 @@ const MAX_PAYLOAD_BYTES = 64 * 1024;
 const MAX_ROOMS = 500;
 const MIN_ANDROID_VERSION_CODE = Math.max(
   1,
-  Number(process.env.MIN_ANDROID_VERSION_CODE || 2) || 2
+  Number(process.env.MIN_ANDROID_VERSION_CODE || 4) || 4
 );
 const LATEST_ANDROID_VERSION_NAME =
-  (process.env.LATEST_ANDROID_VERSION_NAME || '1.1.0').trim() || '1.1.0';
+  (process.env.LATEST_ANDROID_VERSION_NAME || '1.1.2').trim() || '1.1.2';
 const APK_DOWNLOAD_URL = (process.env.APK_DOWNLOAD_URL || '').trim();
 
 type ClientRole = 'host' | 'viewer';
